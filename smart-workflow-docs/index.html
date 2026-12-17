@@ -148,20 +148,29 @@ mark { background:var(--accent-light); color:var(--accent); font-weight:700; bor
       <img class="doc-screenshot" src="images/workflow-example.webp" alt="Example workflow with the required Profile status, Contributor role, and Contributor access to every status">
       <div class="callout warning"><strong>Set up the workflow first.</strong> Changing statuses or role access later can make configured task statuses unavailable. Reopen configuration afterward to review and publish any required changes.</div>
       <h2 id="config-orchestration">Install the orchestration</h2>
+      <p>The orchestration uses two credentials:</p>
+      <ul>
+        <li><strong>Team API key</strong> — mounted on both actions. It provides <code>SA_TOKEN</code> for SuperAnnotate API calls.</li>
+        <li><strong>Smart Workflow AWS credentials</strong> Secret — mounted on the request handler only. It holds the AWS access key pair for the shared request lock.</li>
+      </ul>
       <ol>
+        <li>Create the Secret under Team Setup → Security → Secrets, named for example “Smart Workflow AWS credentials”. The AWS access key pair is provided privately by your SuperAnnotate contact, so request it if you do not have it. Enter the keys with the Form or as JSON:
+          <p><code>{"AWS_ACCESS_KEY_ID": "&lt;access key id&gt;", "AWS_SECRET_ACCESS_KEY": "&lt;secret access key&gt;"}</code></p>
+        </li>
         <li>Download the <a href="assets/smart-workflow-orchestration-template.json" download data-doc-download="smart-workflow-orchestration-template.json">Smart Workflow orchestration template</a>.</li>
         <li>Import it into Orchestrate for the same team as the project.</li>
-        <li>On the import screen, select the <strong>Contributor</strong> role and a <strong>Team API key</strong> to mount them on the template.
-          <img class="doc-screenshot" src="images/import-orchestration.webp" alt="Orchestration import screen with the Contributor role and a Team API key selected">
+        <li>On the import screen, select the <strong>Contributor</strong> role, a <strong>Team API key</strong>, and the <strong>Smart Workflow AWS credentials</strong> Secret to mount them on the template. All three are required.
+          <img class="doc-screenshot" src="images/import-orchestration.webp" alt="Orchestration import screen with the Contributor role, a Team API key, and the Smart Workflow AWS credentials Secret selected">
         </li>
         <li>Confirm the contributor-added and contributor-role-updated triggers point to the profile handler action.</li>
-        <li>Confirm that the Team API key is mounted on both actions.
+        <li>Confirm the Team API key is mounted on both actions and the Smart Workflow AWS credentials Secret on the request handler.
           <p>Below is an example of the finished orchestration with the profile-provisioning and request-handler actions in place.</p>
           <img class="doc-screenshot" src="images/orchestration.webp" alt="Smart Workflow orchestration containing the profile-provisioning and request-handler actions">
         </li>
         <li>Copy the incoming-webhook URL and API key from the request handler setup into the component’s Request webhook card.</li>
       </ol>
-      <p>The template contains the profile-provisioning action and the request-handler action. It uses a placeholder for the Team API key; the shared DynamoDB lock configuration is intentionally included.</p>
+      <div class="callout"><strong>Alternative: SA_TOKEN in the Secret.</strong> You can add <code>SA_TOKEN</code> to the Secret instead. The import still requires a Team API key, so after importing, mount the Secret on the profile handler too and remove the Team API key from both actions. A mounted Team API key always takes precedence over the Secret’s <code>SA_TOKEN</code>. The Team API key is recommended: a rotated key is picked up without editing the Secret, and its token can't be viewed by anyone after creation, while Secret values stay readable to anyone who can edit the Secret.</div>
+      <p>The template contains the profile-provisioning action and the request-handler action. It contains placeholders for the Contributor role, the Team API key, and the Smart Workflow AWS credentials Secret, and carries no credentials.</p>
       <div class="callout"><strong>Permission Scope.</strong> While as a team admin, you can create a custom role, you must be given <strong>Access team API keys</strong> permission to select or create a Team API key.</div>
       <h2 id="config-component">Configure the component</h2>
       <p>Below is an example of the complete configuration screen. Complete all the sections, then select <strong>Next</strong> and <strong>Update</strong> to publish the configuration.</p>
@@ -331,7 +340,7 @@ mark { background:var(--accent-light); color:var(--accent); font-weight:700; bor
         <li>On a profile, re-inviting the contributor resets it to a fresh profile (see <a class="internal" href="#profiles-creation">Profile creation and recovery</a>). A malformed <code>requestHistory</code> row, or any wrong shape on a work item, is not reset automatically. Such data can only come from a write outside Smart Workflow (for example an SDK script or another automation) and must be corrected the same way.</li>
       </ul>
       <h2 id="faq-profile-missing">Why was no profile created?</h2>
-      <p>Confirm the user was added as a Contributor, the workflow meets the required structure, the user-profile component has been published on the project form, and the profile-provisioning action is enabled with a Team API key. Then inspect the corresponding Orchestrate run.</p>
+      <p>Confirm the user was added as a Contributor, the workflow meets the required structure, the user-profile component has been published on the project form, and the profile-provisioning action is enabled with a Team API key mounted, or, in the alternative setup, a Secret containing <code>SA_TOKEN</code> and no key. Then inspect the corresponding Orchestrate run.</p>
       <h2 id="faq-default-access">Why did a default task not update an existing profile?</h2>
       <p>New profile access is seeded only when a profile is first created. Republishing a different default changes only future profiles; update the existing contributor’s Allowed tasks directly when their access needs to change.</p>
       <h2 id="faq-profile-changed">Why does a contributor still see old profile access?</h2>
@@ -341,7 +350,7 @@ mark { background:var(--accent-light); color:var(--accent); font-weight:700; bor
       <h2 id="faq-no-items">Why did no items arrive?</h2>
       <p>A successful “no items available” outcome means the request was valid but no unassigned candidate matched the task’s statuses, category selection, folder exclusions, and opened-item rules. Add eligible work items or adjust the configuration.</p>
       <h2 id="faq-request-failed">Why did the request fail?</h2>
-      <p>Most contributor-facing failures need an administrator to review the request-handler Orchestrate run. Common causes include a broken published task configuration, unavailable workflow status, invalid webhook connection, missing Team API key, or a platform/API problem.</p>
+      <p>Most contributor-facing failures need an administrator to review the request-handler Orchestrate run. Common causes include a broken published task configuration, unavailable workflow status, invalid webhook connection, missing <code>SA_TOKEN</code> (no Team API key mounted and none in the Secret), a missing or incorrect Smart Workflow AWS credentials Secret on the request handler, or a platform/API problem. When the Smart Workflow AWS credentials Secret is missing or incorrect, the request-handler run fails with “DynamoDB request lock is not configured” or a DynamoDB access error.</p>
       <h2 id="faq-webhook-team">Can I use webhook settings from another team?</h2>
       <p>No. A cross-team webhook can receive the request but its team-scoped automation cannot read the foreign project/item and the request fails. Exported webhook settings should only be imported into projects on the same team.</p>
       <h2 id="faq-folder">What if the profile folder was deleted or renamed?</h2>
